@@ -175,9 +175,20 @@ class TestMessages:
             data={
                 "conversation": "conv-id",
                 "content": {"parts": [{"type": "text", "content": "hello"}]},
+                "sent_by_agent": True,
             },
         )
         assert result["id"] == "m1"
+
+    def test_send_message_can_leave_the_agent_mark_off(self, mock_client):
+        mock_client.post.return_value = {"id": "m1"}
+        operations.send_message(mock_client, "conv-id", "typed by me", sent_by_agent=False)
+        assert "sent_by_agent" not in mock_client.post.call_args[1]["data"]
+
+    def test_send_parts_marks_the_message_as_the_agents(self, mock_client):
+        mock_client.post.return_value = {"id": "m1"}
+        operations.send_parts(mock_client, "conv-id", [{"type": "text", "content": "x"}])
+        assert mock_client.post.call_args[1]["data"]["sent_by_agent"] is True
 
     def test_send_message_empty_raises(self, mock_client):
         with pytest.raises(PopcornError, match="Nothing to send"):

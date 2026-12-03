@@ -272,6 +272,15 @@ def read_thread(client: APIClient, conversation: str, thread_id: str) -> list[di
     return replies
 
 
+# Whether a message this CLI posts says the signed-in person's own agent wrote
+# it (`sent_by_agent` on the post). The CLI is driven by an agent acting for
+# the person, so this is on for every message it sends; the server stores it as
+# the message's `metadata.sent_by_agent`, which clients and apps read to show
+# the post as the person's agent rather than the person. A command that sends
+# words the person typed themselves passes `sent_by_agent=False`.
+SENT_BY_AGENT = True
+
+
 def send_message(
     client: APIClient,
     conversation: str,
@@ -279,18 +288,20 @@ def send_message(
     thread_id: str = "",
     file_parts: list[dict[str, Any]] | None = None,
     mentions: dict[str, Any] | None = None,
+    sent_by_agent: bool = SENT_BY_AGENT,
 ) -> dict[str, Any]:
     """Send a message to a channel or DM.
 
     `mentions` is the body's mention fields (`mentioned_user_ids`,
     `mentioned_everyone`, `mentioned_here`), as `mentions.MentionResolver` makes.
+    `sent_by_agent` as for `send_parts`.
     """
     parts: list[dict[str, Any]] = list(file_parts or [])
     if text:
         parts.append({"type": "text", "content": text})
     if not parts:
         raise PopcornError("Nothing to send — provide text or file")
-    return send_parts(client, conversation, parts, thread_id, mentions)
+    return send_parts(client, conversation, parts, thread_id, mentions, sent_by_agent)
 
 
 def send_parts(
@@ -299,15 +310,21 @@ def send_parts(
     parts: list[dict[str, Any]],
     thread_id: str = "",
     mentions: dict[str, Any] | None = None,
+    sent_by_agent: bool = SENT_BY_AGENT,
 ) -> dict[str, Any]:
     """Post a message made of `parts` as they are — the route `send_message`
-    uses, for a part that is not text or a file (an answers part)."""
+    uses, for a part that is not text or a file (an answers part).
+
+    `sent_by_agent` (default `SENT_BY_AGENT`) marks the message as written by
+    the person's agent; False leaves the mark off."""
     conv_id = resolve_conversation(client, conversation)
     body: dict[str, Any] = {
         "conversation": conv_id,
         "content": {"parts": parts},
         **(mentions or {}),
     }
+    if sent_by_agent:
+        body["sent_by_agent"] = True
     if thread_id:
         body["thread_id"] = thread_id
     return client.post("/api/messages/post", data=body)

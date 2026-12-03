@@ -84,7 +84,7 @@ from the directory positional, so `--fork mydir` names the *line* `mydir`.
 | Command | Purpose |
 |---------|---------|
 | **Messages** | |
-| `popcorn message send <conv> "msg" [--thread ID] [--file PATH] [--batch] [--fail-fast] [--no-mentions]` | Send a message. Each `@name` matching a member's username or display name (case-insensitive) notifies them, as in the app; `@everyone` and `@here` notify the channel. An `@name` that matches no one is sent as text with a warning on stderr. `--no-mentions` sends every `@name` as plain text |
+| `popcorn message send <conv> "msg" [--thread ID] [--file PATH] [--batch] [--fail-fast] [--no-mentions]` | Send a message. Each `@name` matching a member's username or display name (case-insensitive) notifies them, as in the app; `@everyone` and `@here` notify the channel. An `@name` that matches no one is sent as text with a warning on stderr. `--no-mentions` sends every `@name` as plain text. Every message the CLI sends (this, and `message answer`) is marked as written by your agent (`sent_by_agent`), so it shows as your agent's rather than typed by you |
 | `popcorn message list <conv> [--thread ID] [--limit N] [--before ID] [--after ID]` | Read message history |
 | `popcorn message threads <conv> [--limit N] [--offset N]` | List threads with reply counts |
 | `popcorn message get <msg_id>` | Get a single message by ID |
