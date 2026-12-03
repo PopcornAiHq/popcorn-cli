@@ -444,6 +444,8 @@ class TestAnswerCommand:
         assert part["answers"][0]["selected"] == ["Yes, record them (Recommended)"]
         assert part["answers"][1]["skipped"] is True
         assert part["metadata"] == {}
+        # The person's agent answered: the post is marked as the agent's.
+        assert body["sent_by_agent"] is True
 
         out = capsys.readouterr().out
         data = json.loads(out)["data"]

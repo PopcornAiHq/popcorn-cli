@@ -117,6 +117,8 @@ def test_send_carries_mentioned_user_ids(
     assert body["mentioned_user_ids"] == [_uuid(11)]
     assert body["mentioned_everyone"] is True
     assert body["content"]["parts"][0]["content"] == "@shaun @ghost, @everyone look"
+    # What `message send` posts is the person's agent's: marked so.
+    assert body["sent_by_agent"] is True
     assert "@ghost didn't match a member" in capsys.readouterr().err
 
 

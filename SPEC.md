@@ -328,6 +328,8 @@ The `@-` and `@file` prefixes match `curl` and `gh api` conventions. Use `\@` to
 
 `--raw` bypasses the envelope; the endpoint's JSON is printed unmodified. Useful for bulk-exporting spec documents. Combine with `--json` for enveloped output.
 
+`popcorn api` sends the body exactly as given. The message commands (`message send`, `message answer`) add `"sent_by_agent": true` to every post, marking it as written by the signed-in person's agent; a message posted through `popcorn api` carries the mark only if its body sets it.
+
 ---
 
 ## Versioning & stability guarantees
