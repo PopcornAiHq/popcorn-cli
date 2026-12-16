@@ -41,6 +41,14 @@ judgement is still yours.
   Confirm a hit with `git ls-files <path>` or `git check-ignore -v <path>`.
 - Removing something from `HEAD` does not unpublish it; the guard stops the next
   leak, it doesn't repair the last.
+- **A command that prints a secret fails CodeQL.** CodeQL taints any response
+  field named `secret` and flags the shared print path, `cli.py — _output`, as
+  `py/clear-text-logging-sensitive-data`. That is why there's no webhook
+  secret-rotation command: it was dropped rather than dismiss a high alert, and
+  rotation goes through the REST API. Raise the design question before building
+  any command whose purpose is handing over a credential. A failing CodeQL
+  check leaves the PR mergeable (unstable, not blocked), so it's easy to merge
+  past.
 
 ## Development
 
@@ -190,6 +198,14 @@ Bump the version in `pyproject.toml` in every PR that changes `src/`, then run
 without a bump, reuses a released number, or goes backwards. Don't use `make
 bump` on a feature branch — it also tags, and the tag would point at a commit
 the squash-merge discards.
+
+**A lockfile-only security fix releases nothing.** Users install with pip, pipx
+or `uv tool`, none of which read `uv.lock`, and the version check only demands a
+bump when `src/` changes. So a Dependabot security PR that touches only the
+lockfile closes the alert without shipping the fix. For a direct runtime
+dependency, push a floor raise in `pyproject.toml` plus a patch bump to the
+Dependabot branch before merging (#130 did this for PyJWT). Transitive and
+dev-only fixes can merge as they are.
 
 ## Releasing
 
