@@ -36,7 +36,14 @@ popcorn commands   # full JSON schema: commands, flags, exit_codes, error_codes
 # 4. Do work
 popcorn whoami
 popcorn message list '#general' --limit 25
+
+# 5. Write: text goes on stdin, from a quoted here-document
+popcorn message send '#general' - <<'EOF'
+Run `make test` first; $HOME and "quotes" arrive as written.
+EOF
 ```
+
+**Pass message text on stdin, not in double quotes.** Inside `"..."` your shell runs backticks and `$(...)` before `popcorn` starts, and their output is what gets posted; the CLI can't detect it. `-` reads stdin in `message send`, `message edit`, `message answer --custom`, `app publish --message`, and `--description` on `channel edit`, `webhook create` and `webhook update`. `message send` and `message edit` also read a pipe when the text is left out. Only the newlines that end the input are dropped. A command that asks for confirmation needs `--yes` when its text comes from stdin. Short plain text is fine as an argument.
 
 **Every command accepts `--json`**, returns a stable envelope, and uses semantic exit codes. An agent does not need to parse human-readable CLI output.
 
