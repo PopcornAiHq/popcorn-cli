@@ -176,7 +176,7 @@ done
 
 Commands that emit `pagination.next` today: `message list`, `message search`, `message threads`, `workspace inbox`, `flow list`, `flow runs list`, `flow runs timeline`, `flow runs cancel --flow`, `table rows`, `table scalar list`, `table audit`.
 
-`message list` reads history oldest-first, and its cursor follows the direction the anchor implies: a default or `--before` read pages back into history, while `--after` pages forward. Reading thread replies (`message list --thread`) is not cursor-paged — that endpoint pages by an offset the CLI does not expose, so `next` is always `null`; raise `--limit` to read a long thread.
+`message list` reads history oldest-first, and its cursor follows the direction the anchor implies: a default or `--before` read pages back into history, while `--after` pages forward. `message list --thread` takes the same cursors, each the id of a reply in that thread (or the thread id itself). It starts from the thread's oldest replies, so a read with neither anchor pages forward and its `next` is an `after`. `--limit` takes any number there, so one large enough returns the whole thread in one envelope. An id that isn't in the thread, and `--watch` with `--thread`, are refused with `error_code: "validation"`.
 
 For commands where the backend does not return `has_more`, the CLI uses a safe heuristic: emit `next` when the returned page is at least `--limit` items long. Worst case the agent fetches one empty page and stops — the loop always converges.
 

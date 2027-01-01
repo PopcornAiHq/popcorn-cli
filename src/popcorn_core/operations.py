@@ -227,16 +227,19 @@ def read_messages(
     latest: str = "",
     oldest: str = "",
 ) -> dict[str, Any]:
-    """Read message history from a channel, DM, or thread."""
+    """Read message history from a channel, DM, or thread.
+
+    `latest` and `oldest` are message ids: only what came before, or after,
+    that message. A page is oldest first either way.
+    """
+    if thread_id:
+        return _read_thread_page(client, conversation, thread_id, limit, latest, oldest)
     conv_id = resolve_conversation(client, conversation)
     params: dict[str, Any] = {"limit": limit, "conversation": conv_id}
     if latest:
         params["latest"] = latest
     if oldest:
         params["oldest"] = oldest
-    if thread_id:
-        params["thread_ts"] = thread_id
-        return client.get("/api/messages/thread", params)
     return client.get("/api/messages/history", params)
 
 
@@ -246,30 +249,70 @@ _THREAD_PAGE = 1000
 _THREAD_MAX_PAGES = 50
 
 
-def read_thread(client: APIClient, conversation: str, thread_id: str) -> list[dict[str, Any]]:
-    """Every reply in a thread, oldest first.
+def read_thread(
+    client: APIClient, conversation: str, thread_id: str, first: int | None = None
+) -> list[dict[str, Any]]:
+    """Every reply in a thread, oldest first, or only the `first` N.
 
-    `read_messages` returns a thread's FIRST page, which for a long thread
-    leaves out the newest replies — the ones an open question card sits on.
-    The route reports `has_more` whenever a page comes back full.
+    The route reports `has_more` whenever a page comes back full. The thread's
+    root message is not among its replies.
     """
     conv_id = resolve_conversation(client, conversation)
     replies: list[dict[str, Any]] = []
     for _ in range(_THREAD_MAX_PAGES):
+        wanted = _THREAD_PAGE if first is None else min(first - len(replies), _THREAD_PAGE)
         page = client.get(
             "/api/messages/thread",
             {
                 "conversation": conv_id,
                 "thread_ts": thread_id,
-                "limit": _THREAD_PAGE,
+                "limit": wanted,
                 "offset": len(replies),
             },
         )
         messages = page.get("messages", [])
         replies.extend(messages)
         if not page.get("has_more") or not messages:
-            break
-    return replies
+            return replies
+        if first is not None and len(replies) >= first:
+            return replies
+    raise PopcornError(
+        f"Thread {thread_id} is too long to read: stopped after {len(replies)} replies"
+    )
+
+
+def _read_thread_page(
+    client: APIClient, conversation: str, thread_id: str, limit: int, before: str, after: str
+) -> dict[str, Any]:
+    """Up to `limit` of a thread's replies, in the shape of a history page.
+
+    The thread route has no message-id cursors, and drops them without a word,
+    so the replies either side of one are picked out here. They are picked as
+    the history route picks them: `after` takes the replies that follow it,
+    `before` alone the ones nearest it. With neither, the page is the thread's
+    oldest replies, where a channel's is its newest.
+    """
+    if before or after:
+        replies = read_thread(client, conversation, thread_id)
+        start = _reply_index(replies, thread_id, after) + 1 if after else 0
+        end = max(_reply_index(replies, thread_id, before), 0) if before else None
+        replies = replies[start:end]
+    else:
+        # One past the page, which is what tells a full page from the last one.
+        replies = read_thread(client, conversation, thread_id, first=limit + 1)
+    page = replies[-limit:] if before and not after else replies[:limit]
+    return {"messages": page, "has_more": len(replies) > limit}
+
+
+def _reply_index(replies: list[dict[str, Any]], thread_id: str, message_id: str) -> int:
+    """Where a message sits in its thread. The root comes before every reply, at -1."""
+    ids = [thread_id.lower(), *(str(reply.get("id")).lower() for reply in replies)]
+    if message_id.lower() in ids:
+        return ids.index(message_id.lower()) - 1
+    raise PopcornError(
+        f"Message {message_id} is not in thread {thread_id}",
+        hint="with --thread, --before and --after take the id of a reply in that thread",
+    )
 
 
 # Whether a message this CLI posts says the signed-in person's own agent wrote
