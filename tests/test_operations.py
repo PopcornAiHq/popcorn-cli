@@ -164,7 +164,8 @@ class TestMessages:
         operations.read_messages(mock_client, "conv-id", thread_id="t1", limit=10)
         mock_client.get.assert_called_once_with(
             "/api/messages/thread",
-            {"thread_ts": "t1", "limit": 10, "conversation": "conv-id"},
+            # One past the page: whether it comes back is whether there is more.
+            {"thread_ts": "t1", "limit": 11, "offset": 0, "conversation": "conv-id"},
         )
 
     def test_send_message_text(self, mock_client):

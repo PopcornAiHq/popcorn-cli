@@ -18,7 +18,7 @@ Usage:
     popcorn message download <file_key> [-o PATH]
     popcorn message edit <conversation> <message_id> "content"
     popcorn message get <message_id>
-    popcorn message list <conversation> [--thread ID] [--limit N]
+    popcorn message list <conversation> [--thread ID] [--limit N] [--before ID] [--after ID]
     popcorn message questions <conversation> [--thread ID] [--limit N]
     popcorn message react <conversation> <message_id> <emoji> [--remove]
     popcorn message search <query>
@@ -983,7 +983,6 @@ def _messages_next_page(
     messages: list[dict[str, Any]],
     *,
     has_more: bool,
-    thread: bool,
     forward: bool,
 ) -> dict[str, str] | None:
     """The flags that fetch the page after this one, or None if there is none.
@@ -997,18 +996,14 @@ def _messages_next_page(
     very nearly the page the caller already has.
 
     Direction follows the anchor the caller gave. `--after` walks forward, so
-    its next page resumes at the newest message read; everything else walks
-    back into history from the oldest. Either flag replaces its own value
-    when fed back, so a bounded `--before X --after Y` window keeps its far
-    edge while the near one advances.
-
-    Thread replies are the exception. That endpoint pages by an offset this
-    command does not expose, and ignores the message-id cursors, so a cursor
-    named here would re-fetch the same page for as long as a caller followed
-    it. A thread read reports no next page, and the printed hint points at
-    `--limit`.
+    its next page resumes at the newest message read; `--before` walks back
+    from the oldest. With neither, a channel read starts at its newest
+    messages and walks back, and a thread read starts at its oldest replies
+    and walks forward. Either flag replaces its own value when fed back, so a
+    bounded `--before X --after Y` window keeps its far edge while the near
+    one advances.
     """
-    if not has_more or not messages or thread:
+    if not has_more or not messages:
         return None
     anchor_id = (messages[-1] if forward else messages[0]).get("id")
     if not anchor_id:
@@ -1017,36 +1012,46 @@ def _messages_next_page(
 
 
 def cmd_list_messages(args: argparse.Namespace) -> None:
+    thread = args.thread or ""
     if getattr(args, "watch", False):
+        if thread:
+            raise PopcornError(
+                "--watch follows a channel's top-level messages and can't follow a thread",
+                hint="to read a thread's new replies, use --thread with "
+                "--after <id of the last reply you have>",
+            )
         cmd_watch(args)
         return
+    if thread and args.limit is not None and args.limit < 1:
+        raise PopcornError("--limit must be at least 1")
 
     client = _get_client(args)
-    thread = args.thread or ""
+    before = getattr(args, "before", "") or ""
     after = getattr(args, "after", "") or ""
     resp = operations.read_messages(
         client,
         args.conversation,
         thread,
         args.limit or 25,
-        latest=getattr(args, "before", "") or "",
+        latest=before,
         oldest=after,
     )
     messages = resp.get("messages", [])
 
-    _attach_pagination(
-        resp,
-        _messages_next_page(
-            messages,
-            has_more=bool(resp.get("has_more")),
-            thread=bool(thread),
-            forward=bool(after),
-        ),
+    next_flags = _messages_next_page(
+        messages,
+        has_more=bool(resp.get("has_more")),
+        forward=bool(after) or (bool(thread) and not before),
     )
+    _attach_pagination(resp, next_flags)
 
     lines = [fmt_message(m) for m in messages]
     if resp.get("has_more"):
-        lines.append("\n  ... more messages (use --limit to see more)")
+        more = "use --limit to see more"
+        if thread and next_flags:
+            more = " ".join(f"--{flag} {value}" for flag, value in next_flags.items())
+            more = f"continue with {more}, or raise --limit"
+        lines.append(f"\n  ... more messages ({more})")
     _output(args, resp, "\n".join(lines) if lines else "No messages.")
 
 

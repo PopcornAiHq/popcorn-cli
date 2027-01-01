@@ -270,11 +270,19 @@ register(
                 late_handler("cmd_list_messages"),
                 [
                     _CHANNEL,
-                    Argument("thread", "Thread ID to read replies", type=str),
-                    Argument("limit", "Max messages (default 25)", type=int),
+                    Argument("thread", "Thread ID — read its replies, from the oldest", type=str),
+                    Argument(
+                        "limit",
+                        "Max messages (default 25); a thread takes any number",
+                        type=int,
+                    ),
                     Argument("before", "Message ID — show messages before this", type=str),
                     Argument("after", "Message ID — show messages after this", type=str),
-                    Argument("watch", "Tail new messages (polling)", action="store_true"),
+                    Argument(
+                        "watch",
+                        "Tail new messages (polling); not with --thread",
+                        action="store_true",
+                    ),
                     Argument(
                         "interval",
                         "Poll interval in seconds (default 3, with --watch)",
