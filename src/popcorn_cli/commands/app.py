@@ -745,9 +745,9 @@ def _publish_message(args: argparse.Namespace, files: dict[str, str]) -> str | N
     Recording nothing without saying so is the failure this exists to stop,
     so it gets a line.
     """
-    from ..cli import _status
+    from ..cli import _status, _text_arg
 
-    message: str | None = args.message
+    message = _text_arg(args.message, "--message")
     if _deprecated_changelog_used():
         _status("--changelog is deprecated and now spells --message/-m; it still works.")
     declared = manifest_changelog(files)
@@ -1696,7 +1696,8 @@ register(
                     Argument(
                         "message",
                         "What changed, recorded on the version (-m, like git "
-                        "commit). --changelog is a deprecated alias",
+                        "commit); '-' reads stdin, which is safe for backticks "
+                        "and $. --changelog is a deprecated alias",
                         flags=["-m", "--changelog"],
                     ),
                     Argument(

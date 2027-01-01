@@ -16,13 +16,13 @@ Usage:
     popcorn message answer <conversation> --message ID (--option N | --label L | --custom T | --skip)
     popcorn message delete <conversation> <message_id>
     popcorn message download <file_key> [-o PATH]
-    popcorn message edit <conversation> <message_id> "content"
+    popcorn message edit <conversation> <message_id> ("content" | -)
     popcorn message get <message_id>
     popcorn message list <conversation> [--thread ID] [--limit N]
     popcorn message questions <conversation> [--thread ID] [--limit N]
     popcorn message react <conversation> <message_id> <emoji> [--remove]
     popcorn message search <query>
-    popcorn message send <conversation> "message" [--thread ID] [--file PATH]
+    popcorn message send <conversation> ("message" | -) [--thread ID] [--file PATH]
     popcorn message threads <conversation> [--limit] [--offset]
     popcorn channel archive <conversation> [--undo]
     popcorn channel create <name> [--type] [--members] [--template T] [--if-not-exists]
@@ -348,6 +348,30 @@ def _confirm_force(args: argparse.Namespace, prompt: str) -> bool:
             hint="--force",
         )
     return input(prompt + " [y/N] ").strip().lower() in ("y", "yes")
+
+
+def _stdin_text() -> str:
+    """Text piped in, exactly as written but for the newline that ends it.
+
+    Empty when only whitespace came in, which is a pipe that produced nothing.
+    """
+    text = sys.stdin.read().rstrip("\n")
+    return text if text.strip() else ""
+
+
+def _text_arg(value: str | None, name: str) -> str | None:
+    """A free-text argument, where ``-`` means the text is on stdin.
+
+    Stdin is the one route the caller's shell leaves alone: inside double
+    quotes it runs backticks and ``$(...)`` before this process starts, so
+    nothing here can detect that it happened.
+    """
+    if value != "-":
+        return value
+    text = _stdin_text()
+    if not text:
+        raise PopcornError(f"{name} is '-', but stdin was empty")
+    return text
 
 
 def _resolve_data_arg(value: str) -> str:
@@ -1137,17 +1161,17 @@ def cmd_send_message(args: argparse.Namespace) -> None:
 
     if not getattr(args, "conversation", None):
         e = PopcornError("conversation is required (or use --batch for NDJSON stdin)")
-        e.hint = 'popcorn send-message <#channel> "message"'
+        e.hint = "popcorn message send --help"
         raise e
 
     message = getattr(args, "message", None)
     if message == "-" or (message is None and not sys.stdin.isatty()):
-        message = sys.stdin.read().strip()
+        message = _stdin_text()
 
     file_path = getattr(args, "file", None)
     if not message and not file_path:
         e = PopcornError("Provide a message, --file, or pipe text via stdin")
-        e.hint = 'popcorn send-message <#channel> "message"'
+        e.hint = "popcorn message send --help"
         raise e
 
     file_parts = []
@@ -1233,11 +1257,18 @@ def cmd_react(args: argparse.Namespace) -> None:
 
 
 def cmd_edit_message(args: argparse.Namespace) -> None:
+    content = args.content
+    if content is None:
+        if sys.stdin.isatty():
+            raise PopcornError(
+                "Provide the new content, or pipe it via stdin",
+                hint="popcorn message edit --help",
+            )
+        content = "-"
+    content = _text_arg(content, "content") or ""
     client = _get_client(args)
-    mentions = _mention_resolver(args, client)(args.content)
-    resp = operations.edit_message(
-        client, args.conversation, args.message_id, args.content, mentions
-    )
+    mentions = _mention_resolver(args, client)(content)
+    resp = operations.edit_message(client, args.conversation, args.message_id, content, mentions)
     _output(args, resp, f"Edited (id: {args.message_id})")
 
 
@@ -1419,7 +1450,7 @@ def cmd_edit_channel(args: argparse.Namespace) -> None:
         client,
         args.conversation,
         name=getattr(args, "name", "") or "",
-        description=getattr(args, "description", "") or "",
+        description=_text_arg(getattr(args, "description", None), "--description") or "",
     )
     _output(args, resp, f"Updated {args.conversation}")
 
@@ -2350,7 +2381,21 @@ class PopcornParser(argparse.ArgumentParser):
         `main`, the tests — sees the same namespace, so a handler can never be
         reached with an argument still split across two attributes.
         """
-        parsed = super().parse_args(args, namespace)
+        parsed, extras = self.parse_known_args(args, namespace)
+        # Before Python 3.12, argparse settles an optional last positional as
+        # absent once a flag follows the ones before it, and then rejects it:
+        # `message send '#a' --thread T TEXT`. Put it where it belongs.
+        for spec in getattr(parsed, registry.DUAL_SPELLED_DEST, None) or ():
+            last = spec.trailing[-1] if spec.trailing else None
+            if (
+                last
+                and getattr(parsed, last, None) is None
+                and len(extras) == 1
+                and (extras[0] == "-" or not extras[0].startswith("-"))
+            ):
+                setattr(parsed, last, extras.pop())
+        if extras:
+            self.error(f"unrecognized arguments: {' '.join(extras)}")
         _fold_dual_spelled_arguments(parsed)
         return parsed
 

@@ -245,6 +245,9 @@ class Subcommand:
     handler: Callable[[argparse.Namespace], None] | None = None
     arguments: list[Argument] = field(default_factory=list)
     subcommands: list[Subcommand] = field(default_factory=list)
+    # Printed as written between the usage line and the arguments in `--help`.
+    # For what a caller should know before the flags; absent from `_sub_schema`.
+    intro: str = ""
 
 
 @dataclass
@@ -297,7 +300,14 @@ def _nested_dest(dest: str, sub_name: str) -> str:
 def _add_subcommands(parent: Any, subs: list[Subcommand], dest: str) -> None:
     sub_parsers = parent.add_subparsers(dest=dest)
     for sub in subs:
-        p = sub_parsers.add_parser(sub.name, help=sub.help)
+        p = sub_parsers.add_parser(
+            sub.name,
+            help=sub.help,
+            description=sub.intro or None,
+            formatter_class=(
+                argparse.RawDescriptionHelpFormatter if sub.intro else argparse.HelpFormatter
+            ),
+        )
         groups: dict[str, Any] = {}
         for arg in sub.arguments:
             if arg.exclusive_group:

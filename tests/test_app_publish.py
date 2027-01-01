@@ -2233,6 +2233,14 @@ class TestDeprecatedChangelogAlias:
         assert not _deprecated_changelog_used(["app", "publish", "-m", "why"])
         assert not _deprecated_changelog_used(["app", "publish", "--message", "why"])
 
+    def test_a_dash_reads_the_message_from_stdin(self, monkeypatch):
+        import io
+
+        from popcorn_cli.commands.app import _publish_message
+
+        monkeypatch.setattr(sys, "stdin", io.StringIO("Renamed `x` to $(y)\n"))
+        assert _publish_message(_args(message="-"), {}) == "Renamed `x` to $(y)"
+
     def test_the_notice_names_the_replacement(self, tmp_path, capsys):
         base = {"manifest.yaml": _manifest("0.2.0")}
         _checkout(tmp_path, base)

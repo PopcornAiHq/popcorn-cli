@@ -87,7 +87,7 @@ register(
                 [
                     _CHANNEL,
                     Argument("name", "New name", type=str),
-                    Argument("description", "New description", type=str),
+                    Argument("description", "New description ('-' reads stdin)", type=str),
                 ],
             ),
             Subcommand(

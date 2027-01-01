@@ -11,6 +11,7 @@ answers part goes up with empty metadata, exactly as the apps send it.
 
 from __future__ import annotations
 
+import io
 import json
 import sys
 from typing import Any
@@ -668,3 +669,15 @@ def test_both_commands_are_in_the_schema(capsys, monkeypatch):
     assert {"questions", "answer"} <= set(subs)
     flags = {f for a in subs["answer"]["arguments"] for f in a.get("flags", [])}
     assert {"--message", "--option", "--label", "--custom", "--skip", "--answers"} <= flags
+
+
+def test_a_dash_reads_the_custom_answer_from_stdin(client, monkeypatch, capsys):
+    _history(client, _card())
+    monkeypatch.setattr(sys, "stdin", io.StringIO("Run `make test`\nnot $(make all)\n"))
+    _run(
+        monkeypatch,
+        *["message", "answer", "#example-channel", "--message", _QUESTION_MSG],
+        *["--custom", "-", "--dry-run", "--json"],
+    )
+    data = json.loads(capsys.readouterr().out)["data"]
+    assert data["answers"][0]["custom"] == "Run `make test`\nnot $(make all)"

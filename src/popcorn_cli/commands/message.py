@@ -22,6 +22,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from dataclasses import replace
 from typing import Any
 
 from popcorn_core import operations
@@ -38,6 +39,22 @@ _CHANNEL = Argument(
     flag_alias="--channel",
 )
 _MESSAGE_ID = Argument("message_id", "Message UUID", positional=True)
+
+
+def _text_intro(command: str, plain: str) -> str:
+    """The `--help` lead of a command that takes free text: the safe way first."""
+    return f"""\
+Pass text on stdin, from a quoted here-document, and it arrives as written:
+
+{command} <<'EOF'
+Run `make test` first; $HOME and "quotes" are safe here.
+EOF
+
+Why: inside double quotes the shell runs `...` and $(...) itself and puts their
+output in your text. Popcorn can't see that it happened.
+
+Short plain text can be an argument: {plain}"""
+
 
 # How far back `answer` looks for the card it was named among a channel's
 # top-level messages: a pending card is almost always the newest message, and
@@ -94,7 +111,7 @@ def _questions(args: argparse.Namespace) -> None:
 
 def _selections(args: argparse.Namespace) -> dict[int, q.Selection]:
     """The `--answers` list, or the single question the flags name."""
-    from ..cli import _resolve_data_arg
+    from ..cli import _resolve_data_arg, _text_arg
 
     flags = bool(args.option or args.label or args.custom is not None or args.skip)
     if args.answers is not None:
@@ -115,7 +132,7 @@ def _selections(args: argparse.Namespace) -> dict[int, q.Selection]:
     selection = q.Selection(
         options=[q.option_number(o, "--option") for o in args.option or []],
         labels=list(args.label or []),
-        custom=args.custom,
+        custom=_text_arg(args.custom, "--custom"),
         skip=args.skip,
     )
     return {args.question if args.question is not None else 1: selection}
@@ -203,7 +220,11 @@ register(
                         "Pick the option with this label (repeat on a pick-any question)",
                         action="append",
                     ),
-                    Argument("custom", "Free-text answer, alone or beside a pick", type=str),
+                    Argument(
+                        "custom",
+                        "Free-text answer, alone or beside a pick ('-' reads stdin)",
+                        type=str,
+                    ),
                     Argument("skip", "Skip the question", action="store_true"),
                     Argument(
                         "answers",
@@ -217,6 +238,10 @@ register(
                         action="store_true",
                     ),
                 ],
+                intro=_text_intro(
+                    "popcorn message answer '#general' --message <id> --yes --custom -",
+                    '--custom "not yet"',
+                ),
             ),
             Subcommand(
                 "delete",
@@ -247,9 +272,17 @@ register(
                 "Edit a message",
                 late_handler("cmd_edit_message"),
                 [
-                    _CHANNEL,
+                    # Names what follows it, as `send` does: the content is
+                    # optional, since it can be piped in.
+                    replace(_CHANNEL, trailing=("message_id", "content")),
                     _MESSAGE_ID,
-                    Argument("content", "New message content", positional=True),
+                    Argument(
+                        "content",
+                        "New message content ('-' or a pipe reads stdin, which is "
+                        "safe for backticks, $ and quotes)",
+                        positional=True,
+                        nargs="?",
+                    ),
                     Argument(
                         "no-mentions",
                         "Send @names as plain text; by default each @name that matches a "
@@ -257,6 +290,10 @@ register(
                         action="store_true",
                     ),
                 ],
+                intro=_text_intro(
+                    "popcorn message edit '#general' <message-id> -",
+                    """popcorn message edit '#general' <message-id> "on it\"""",
+                ),
             ),
             Subcommand(
                 "get",
@@ -368,7 +405,8 @@ register(
                     ),
                     Argument(
                         "message",
-                        'Message text (use "-" for stdin)',
+                        "Message text ('-' or a pipe reads stdin, which is safe for "
+                        "backticks, $ and quotes)",
                         positional=True,
                         nargs="?",
                     ),
@@ -389,6 +427,10 @@ register(
                         action="store_true",
                     ),
                 ],
+                intro=_text_intro(
+                    "popcorn message send '#general' -",
+                    """popcorn message send '#general' "on it\"""",
+                ),
             ),
             Subcommand(
                 "threads",

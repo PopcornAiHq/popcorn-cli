@@ -71,7 +71,7 @@ def _hook_lines(hook: dict[str, Any], *, show_url: bool = False) -> list[str]:
 
 
 def _webhook_create(args: argparse.Namespace) -> None:
-    from ..cli import _get_client, _output
+    from ..cli import _get_client, _output, _text_arg
 
     flow_name = getattr(args, "trigger_flow_name", None)
     if getattr(args, "action_mode", None) == "trigger_workflow" and not flow_name:
@@ -83,7 +83,7 @@ def _webhook_create(args: argparse.Namespace) -> None:
         client,
         args.conversation,
         args.name,
-        description=getattr(args, "description", None),
+        description=_text_arg(getattr(args, "description", None), "--description"),
         avatar_url=getattr(args, "avatar_url", None),
         action_mode=getattr(args, "action_mode", None),
         trigger_flow_name=flow_name,
@@ -166,7 +166,7 @@ def _webhook_get(args: argparse.Namespace) -> None:
 
 
 def _webhook_update(args: argparse.Namespace) -> None:
-    from ..cli import _get_client, _output
+    from ..cli import _get_client, _output, _text_arg
 
     is_active = _tri_state(args, "activate", "deactivate", "--activate/--deactivate")
     enforce_hmac = _tri_state(
@@ -174,7 +174,7 @@ def _webhook_update(args: argparse.Namespace) -> None:
     )
     fields: dict[str, Any] = {
         "name": getattr(args, "name", None),
-        "description": getattr(args, "description", None),
+        "description": _text_arg(getattr(args, "description", None), "--description"),
         "avatar_url": getattr(args, "avatar_url", None),
         "action_mode": getattr(args, "action_mode", None),
         "is_active": is_active,
@@ -310,7 +310,7 @@ register(
                 [
                     _CHANNEL,
                     Argument("name", "Webhook name", positional=True),
-                    Argument("description", "Webhook description", type=str),
+                    Argument("description", "Webhook description ('-' reads stdin)", type=str),
                     Argument("avatar-url", "Avatar URL", type=str),
                     Argument(
                         "action-mode",
@@ -364,7 +364,7 @@ register(
                     _WEBHOOK,
                     _WEBHOOK_CHANNEL,
                     Argument("name", "New name", type=str),
-                    Argument("description", "New description", type=str),
+                    Argument("description", "New description ('-' reads stdin)", type=str),
                     Argument("avatar-url", "New avatar URL", type=str),
                     Argument(
                         "action-mode",
